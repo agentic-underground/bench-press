@@ -38,8 +38,8 @@ there, never in this repo). Expected layout:
 
 ## How runtimes are driven
 
-Same templated prompt bytes, greedy, same token budget — matching lemur's `bench/headtohead.py`.
-The harness applies Qwen3's chat template itself (lemur `--raw`), so thinking on/off is the
+Same templated prompt bytes, greedy, same token budget for every runtime.
+The harness applies Qwen3's chat template itself (`src/template.rs`; lemur `--raw`), so thinking on/off is the
 harness's choice, not the runtime's.
 
 | runtime | how | timings come from |
