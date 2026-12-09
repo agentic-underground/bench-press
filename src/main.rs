@@ -113,6 +113,30 @@ enum Rt {
     LlamaServer,
     /// vLLM in a `--network=none` container; --bin is its image, pinned by digest.
     Vllm,
+    /// SGLang, likewise.
+    Sglang,
+    /// mistral.rs, likewise.
+    MistralRs,
+    /// Ollama, likewise; the GGUF is imported inside the container, offline.
+    Ollama,
+    /// llama-server's host build (--bin: its directory) in a `--network=none` container (--image).
+    LlamaContainer,
+    /// OpenVINO GenAI on the CPU in a `--network=none` container; --bin is its image, --model the IR.
+    Openvino,
+}
+
+impl Rt {
+    fn engine(self) -> Option<bench_press::served::Engine> {
+        use bench_press::served::Engine;
+        match self {
+            Rt::Vllm => Some(Engine::Vllm),
+            Rt::Sglang => Some(Engine::Sglang),
+            Rt::MistralRs => Some(Engine::MistralRs),
+            Rt::Ollama => Some(Engine::Ollama),
+            Rt::LlamaContainer => Some(Engine::LlamaServer),
+            Rt::Lemur | Rt::LlamaServer | Rt::Openvino => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq)]
@@ -135,6 +159,14 @@ struct Common {
     /// The tokenizer directory a container runtime serves a GGUF with.
     #[arg(long)]
     tokenizer: Option<PathBuf>,
+    /// llama-container, or lemur in a container: the base image the host build runs in, pinned by
+    /// digest, with --network=none.
+    #[arg(long)]
+    image: Option<String>,
+    /// With --image: a host library file or directory to mount read-only and put on
+    /// LD_LIBRARY_PATH (repeatable), for what the base image lacks.
+    #[arg(long)]
+    lib: Vec<PathBuf>,
     #[arg(long)]
     model: PathBuf,
     /// cpu, 3060 or 3090 — a class, never a hostname.
@@ -333,12 +365,25 @@ struct Ctx {
 
 fn setup(c: &Common, data: &Path) -> anyhow::Result<Ctx> {
     let model_file = runtime::model_name(&c.model)?;
-    let container = matches!(c.runtime, Rt::Vllm);
+    let engine = c.runtime.engine();
+    let openvino = matches!(c.runtime, Rt::Openvino);
+    let container = engine.is_some() || openvino;
+    let build_dir = matches!(c.runtime, Rt::LlamaContainer);
     if !container && !c.bin.is_file() {
         bail!("no runtime binary at {}", c.bin.display());
     }
-    if container && c.r#where == Where::Cpu {
-        bail!("vllm runs here on a GPU only: pass --where gpu --card N");
+    if build_dir && !c.bin.join("llama-server").is_file() {
+        bail!("no llama-server in {}", c.bin.display());
+    }
+    if build_dir && c.image.is_none() {
+        bail!("llama-container needs --image, the base image the build runs in");
+    }
+    // A container on the CPU gets no GPU at all. llama-server's own build can run so; OpenVINO only so.
+    if container && !build_dir && !openvino && c.r#where == Where::Cpu {
+        bail!("this container runtime runs here on a GPU only: pass --where gpu --card N");
+    }
+    if openvino && c.r#where == Where::Gpu {
+        bail!("OpenVINO has no NVIDIA device: pass --where cpu");
     }
     if c.tokenizer.as_ref().is_some_and(|t| !t.is_dir()) {
         bail!("no tokenizer directory at {}", c.tokenizer.as_ref().unwrap().display());
@@ -347,22 +392,51 @@ fn setup(c: &Common, data: &Path) -> anyhow::Result<Ctx> {
     let rt: Box<dyn Runtime> = match c.runtime {
         Rt::Lemur => {
             let placement = vec!["--vram".into(), if c.r#where == Where::Gpu { c.layers.to_string() } else { "0".into() }];
-            Box::new(runtime::Lemur { bin: c.bin.clone(), model: c.model.clone(), placement, extra, scratch: std::env::temp_dir().join("bench-press"), hide_gpu: c.r#where == Where::Cpu, ctx: c.len, caps: runtime::lemur_caps(&c.bin) })
+            // --image: run the build in that base image, sealed off from the network, as rivals run.
+            let sandbox = c.image.clone().map(|image| runtime::Sandbox {
+                image,
+                libs: c.lib.clone(),
+                card: (c.r#where == Where::Gpu).then_some(c.card),
+                name: format!("bench-press-lemur-{}", std::process::id()),
+            });
+            Box::new(runtime::Lemur { bin: c.bin.clone(), model: c.model.clone(), placement, extra, scratch: std::env::temp_dir().join("bench-press"), hide_gpu: c.r#where == Where::Cpu, ctx: c.len, caps: runtime::lemur_caps(&c.bin), sandbox })
         }
         Rt::LlamaServer => {
             let placement = vec!["-ngl".into(), if c.r#where == Where::Gpu { "999".into() } else { "0".into() }];
             let log = data.join("runs/logs").join(format!("llama-server-{}.log", std::process::id()));
             Box::new(runtime::LlamaServer::new(c.bin.clone(), c.model.clone(), placement, extra, c.len, c.port, log, c.r#where == Where::Cpu))
         }
-        Rt::Vllm => {
-            let name = format!("bench-press-vllm-{}", std::process::id());
+        Rt::Vllm | Rt::Sglang | Rt::MistralRs | Rt::Ollama | Rt::LlamaContainer => {
+            let e = engine.expect("a container runtime");
+            let name = format!("bench-press-{}-{}", e.record_name().replace('.', ""), std::process::id());
             let log = data.join("runs/logs").join(format!("{name}.log"));
             let scratch = std::env::temp_dir().join("bench-press");
-            Box::new(bench_press::vllm::Vllm::new(c.bin.to_string_lossy().into_owned(), c.model.clone(), c.tokenizer.clone(), c.card, c.len, extra, name, log, scratch))
+            let image = if build_dir { c.image.clone().unwrap_or_default() } else { c.bin.to_string_lossy().into_owned() };
+            let card = (c.r#where == Where::Gpu).then_some(c.card);
+            let mut s = bench_press::served::Served::new(e, image, c.model.clone(), c.tokenizer.clone(), card, c.len, extra, name, log, scratch);
+            if build_dir {
+                s.build_dir = Some(c.bin.clone());
+                s.libs = c.lib.clone();
+            }
+            Box::new(s)
         }
+        Rt::Openvino => Box::new(bench_press::openvino::OpenVino {
+            image: c.bin.to_string_lossy().into_owned(),
+            model: c.model.clone(),
+            name: format!("bench-press-openvino-{}", std::process::id()),
+            scratch: std::env::temp_dir().join("bench-press"),
+        }),
     };
-    let (runtime_version, runtime_commit) = if container {
-        let (digest, version) = bench_press::vllm::image_identity(&c.bin.to_string_lossy())?;
+    let (runtime_version, runtime_commit) = if openvino {
+        let (id, version) = bench_press::openvino::image_identity(&c.bin.to_string_lossy())?;
+        (version, id)
+    } else if build_dir {
+        // The build is the runtime, named as llama-server names itself; the base image is only where it runs.
+        let server = c.bin.join("llama-server");
+        let v = provenance::version_with_libs(&server);
+        (v.clone(), provenance::runtime_commit(provenance::git_commit(&server), &v))
+    } else if let Some(e) = engine {
+        let (digest, version) = bench_press::served::image_identity(e, &c.bin.to_string_lossy(), c.card)?;
         (version, digest)
     } else {
         let v = provenance::version_of(&c.bin);

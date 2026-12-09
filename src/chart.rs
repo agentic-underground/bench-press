@@ -376,6 +376,7 @@ mod tests {
             decode_tokens_per_s: decode,
             generated_tokens: 256,
             source: "test".into(),
+            client_decode_tokens_per_s: None,
         });
         r
     }

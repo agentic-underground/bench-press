@@ -17,8 +17,13 @@ pub struct Timings {
     pub prompt_tokens_per_s: Option<f64>,
     pub decode_tokens_per_s: f64,
     pub generated_tokens: usize,
-    /// Who measured: "lemur-trace" or "llama-server timings".
+    /// Who measured: "lemur-trace", "llama-server timings", "vllm metrics", "ollama durations" or
+    /// "client stream".
     pub source: String,
+    /// A served runtime's decode rate as bench-press's own client saw the stream: the tokens after
+    /// the first over first-to-last text. Beside the engine's own account, so the two can be compared.
+    #[serde(default)]
+    pub client_decode_tokens_per_s: Option<f64>,
 }
 
 /// From a lemur-trace JSON report. Prompt rate = prompt tokens / (first token − ready).
@@ -36,6 +41,7 @@ pub fn from_lemur_trace(json: &str, prompt_tokens: usize) -> anyhow::Result<(Tim
         decode_tokens_per_s: f("/tokens/decode_tokens_per_s")?,
         generated_tokens: generated,
         source: "lemur-trace".into(),
+        client_decode_tokens_per_s: None,
     };
     Ok((t, v["exit_code"].as_i64().map(|c| c as i32)))
 }
@@ -52,6 +58,7 @@ pub fn from_llama_final(ev: &serde_json::Value, ttft_s: f64, e2e_s: f64) -> anyh
         decode_tokens_per_s: f("predicted_per_second")?,
         generated_tokens: f("predicted_n")? as usize,
         source: "llama-server timings".into(),
+        client_decode_tokens_per_s: None,
     })
 }
 

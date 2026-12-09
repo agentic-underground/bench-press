@@ -57,12 +57,33 @@ job is to probe that, and the answer is recorded here.
 
 ## How each runtime is driven
 
-- **vLLM** (`--runtime vllm --bin vllm/vllm-openai@sha256:… --where gpu --card N`): `docker run
-  --network=none --gpus device=N`, with the weights, the tokenizer and the client script mounted
-  read-only, and `vllm serve` on the container's loopback with one sequence, no prefix cache and
-  vLLM's own generation defaults. The timing client (`src/vllm_client.py`, embedded in bench-press)
-  runs in the container by `docker exec`, so its clock does not include `docker exec`. The rates are vLLM's own
-  account, as llama-server's are: the change across the request in `/metrics`' prefill and decode
-  time and token counters. A change of anything but one request refuses the timing. The record
-  names the image by digest and its vLLM version. It carries no VRAM, because the container's processes are not
-  bench-press's, and vLLM reserves `--gpu-memory-utilization` of the card up front.
+- **Served runtimes** (`src/served.rs`): vLLM, SGLang, mistral.rs and Ollama (`--runtime vllm |
+  sglang | mistral-rs | ollama --bin <image>@sha256:… --where gpu --card N`), and llama-server's
+  own build in a base image (`--runtime llama-container --bin <build dir> --image <image>@sha256:…`).
+  Each runs as `docker run --network=none --gpus device=N`, with the weights, the tokenizer and the
+  client script mounted read-only, serving one stream on the container's loopback with no prefix
+  cache. No port is published. The timing client (`src/client.py`, embedded in bench-press) runs in
+  a second container that joins the server's network namespace (`--network=container:<server>`),
+  which holds only loopback. Its clock starts at the request, inside the sandbox, so starting that
+  container is not timed, and every engine is timed by the same client.
+- The rates are the engine's own account where it gives one, as lemur's trace is. vLLM: the
+  change across the request in `/metrics`' prefill and decode time and token counters, and a change
+  of anything but one request refuses the timing. llama-server: its final event's timings. Ollama:
+  its final event's durations. SGLang and mistral.rs give no per-request account, so theirs come
+  from the client's stream: prompt tokens over the time to the first text, and the tokens after the
+  first over first-to-last text. Every served record also carries that client-stream decode rate,
+  so the two accounts can be compared wherever both exist.
+- A served record names the image by digest and the version the image reports. It carries no VRAM,
+  because the container's processes are not bench-press's, and some engines reserve the card up
+  front.
+- vLLM 0.25.1 does not load a GGUF: before any weights, its speculator check reads the `.gguf` file
+  as a JSON config and stops. It races on safetensors weights of matched bits per weight instead.
+  Its start-up also stops if the card's free memory RISES while it profiles, which another process
+  on the same card can cause by releasing memory; race it on a card nothing else is changing.
+- Ollama cannot generate past end-of-sequence (it has no ignore-EOS option), so it cannot run a
+  forced 256-token decode, and it reuses the KV cache of an identical earlier prompt, so repeating
+  one prompt times its cache, not its prompt reading. It is not raced where either matters.
+- mistral.rs takes a GGUF's own tokenizer. Qwen3's tokenizer.json (151,669 entries) does not match
+  the GGUF's padded vocabulary (151,936), and mistral.rs refuses the pair, so it is not given one.
+- llama.cpp's build keeps its shared libraries beside the binary, so its version is asked with that
+  directory on the library path.

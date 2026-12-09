@@ -10,5 +10,6 @@ pub mod score;
 pub mod stats;
 pub mod template;
 pub mod timing;
-pub mod vllm;
+pub mod served;
+pub mod openvino;
 pub mod vram;

@@ -19,6 +19,9 @@ pub struct Board {
     /// Footnote: conditions and where every number comes from, in public words.
     pub footnote: String,
     pub groups: Vec<Group>,
+    /// Runtime record name → why it is on no row, e.g. "needs EXL3 weights". Shown beside its name.
+    #[serde(default)]
+    pub not_raced_because: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -72,6 +75,13 @@ pub fn check(board: &Board, source: &str) -> Vec<String> {
             }
         }
     }
+    for rt in board.not_raced_because.keys() {
+        if !FIELD.iter().any(|(name, _)| name == rt) {
+            bad.push(format!("not_raced_because: unknown runtime {rt:?}"));
+        } else if raced(board, rt) {
+            bad.push(format!("not_raced_because: {rt} raced, so it cannot also be listed as not raced"));
+        }
+    }
     bad
 }
 
@@ -107,12 +117,20 @@ pub fn verdict(row: &Row) -> String {
 }
 
 /// The runtimes in the field that appear in no row.
-pub fn not_raced(board: &Board) -> Vec<&'static str> {
+/// The runtimes in the field that appear in no row, each with its reason when the board gives one.
+pub fn not_raced(board: &Board) -> Vec<String> {
     FIELD
         .iter()
-        .filter(|(name, _)| !board.groups.iter().flat_map(|g| &g.rows).any(|r| r.values.iter().any(|(rt, _)| rt == name)))
-        .map(|(_, display)| *display)
+        .filter(|(name, _)| !raced(board, name))
+        .map(|(name, display)| match board.not_raced_because.get(*name) {
+            Some(why) => format!("{display} ({why})"),
+            None => display.to_string(),
+        })
         .collect()
+}
+
+fn raced(board: &Board, name: &str) -> bool {
+    board.groups.iter().flat_map(|g| &g.rows).any(|r| r.values.iter().any(|(rt, _)| rt == name))
 }
 
 const W: f64 = 1072.0;
@@ -192,7 +210,27 @@ mod tests {
         Row { race: race.into(), on: "one RTX 3090 (24 GB)".into(), values: vals.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }
     }
     fn board(rows: Vec<Row>) -> Board {
-        Board { title: "Who is faster".into(), subtitle: "s".into(), footnote: "f".into(), groups: vec![Group { heading: "Decode".into(), rows }] }
+        Board { title: "Who is faster".into(), subtitle: "s".into(), footnote: "f".into(), groups: vec![Group { heading: "Decode".into(), rows }], not_raced_because: Default::default() }
+    }
+
+    #[test]
+    fn a_runtime_that_could_not_race_says_why() {
+        let mut b = board(vec![row("cpu", &[("lemur", "82.2"), ("llama.cpp", "65.4")])]);
+        b.not_raced_because.insert("exllamav3".into(), "needs EXL3 weights".into());
+        assert!(check(&b, SOURCE).is_empty(), "{:?}", check(&b, SOURCE));
+        assert_eq!(not_raced(&b), vec!["Ollama", "vLLM", "SGLang", "ExLlamaV3 (needs EXL3 weights)", "mistral.rs", "OpenVINO GenAI"]);
+        assert!(svg(&b).contains("ExLlamaV3 (needs EXL3 weights)"));
+    }
+
+    #[test]
+    fn a_reason_for_a_runtime_that_raced_or_does_not_exist_is_refused() {
+        let mut b = board(vec![row("cpu", &[("lemur", "82.2"), ("llama.cpp", "65.4")])]);
+        b.not_raced_because.insert("llama.cpp".into(), "needs a GPU".into());
+        b.not_raced_because.insert("tgi".into(), "no image".into());
+        let bad = check(&b, SOURCE);
+        assert!(bad.iter().any(|m| m.contains("llama.cpp") && m.contains("raced")), "{bad:?}");
+        assert!(bad.iter().any(|m| m.contains("tgi") && m.contains("unknown")), "{bad:?}");
+        assert_eq!(bad.len(), 2, "{bad:?}");
     }
     const SOURCE: &str = "| **median** | | **82.2** | 65.4 | 77.6 |\nafter 3 840 tokens 25.8 against 29.1.";
 

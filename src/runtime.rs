@@ -107,6 +107,50 @@ pub struct Lemur {
     /// The context the task was sized to, passed as --ctx when the binary takes it.
     pub ctx: usize,
     pub caps: LemurCaps,
+    /// Run the binary inside a `--network=none` container, as every runtime on a cross-runtime
+    /// board runs. None: on the metal.
+    pub sandbox: Option<Sandbox>,
+}
+
+/// A host build run in a base image: the binary, the weights, the prompt and any libraries the
+/// image lacks are mounted read-only; the trace is written inside the container and copied out.
+#[derive(Clone, Debug)]
+pub struct Sandbox {
+    /// The base image, pinned by digest.
+    pub image: String,
+    /// Host library files or directories, mounted read-only and put on LD_LIBRARY_PATH.
+    pub libs: Vec<PathBuf>,
+    /// The GPU, by host index; None gives the container no GPU at all.
+    pub card: Option<u32>,
+    /// The container's name.
+    pub name: String,
+}
+
+const IN_TRACE: &str = "/tmp/lemur-trace.json";
+
+/// `docker run`'s arguments for one lemur run in `sb`: `args` are lemur's own, already written
+/// against the container's paths (/model/<file>, /in/prompt.txt).
+pub fn sandbox_docker_args(sb: &Sandbox, bin: &Path, model: &Path, prompt_dir: &Path, args: &[String]) -> Vec<String> {
+    let file = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut a: Vec<String> = ["run", "--name", &sb.name, "--network=none"].map(String::from).to_vec();
+    if let Some(c) = sb.card {
+        a.extend(["--gpus".into(), format!("device={c}")]);
+    }
+    a.extend(["-v".into(), format!("{}:/rt/lemur:ro", bin.display())]);
+    a.extend(["-v".into(), format!("{}:/model/{}:ro", model.display(), file(model))]);
+    a.extend(["-v".into(), format!("{}:/in:ro", prompt_dir.display())]);
+    let mut ld = vec![];
+    for (i, l) in sb.libs.iter().enumerate() {
+        let inside = if l.is_dir() { format!("/libs{i}") } else { format!("/libs{i}/{}", file(l)) };
+        a.extend(["-v".into(), format!("{}:{inside}:ro", l.display())]);
+        ld.push(format!("/libs{i}"));
+    }
+    if !ld.is_empty() {
+        a.extend(["-e".into(), format!("LD_LIBRARY_PATH={}", ld.join(":"))]);
+    }
+    a.extend(["--entrypoint".into(), "/rt/lemur".into(), sb.image.clone()]);
+    a.extend(args.iter().cloned());
+    a
 }
 
 /// The environment a runtime child gets. A CUDA build of llama.cpp offloads large prompt batches
@@ -191,7 +235,15 @@ impl Runtime for Lemur {
     }
 
     fn flags(&self) -> Vec<String> {
-        let mut f = env_flags(self.hide_gpu);
+        let mut f = match &self.sandbox {
+            Some(sb) => {
+                let mut f: Vec<String> = vec!["docker run".into(), "--network=none".into()];
+                f.push(if sb.card.is_some() { "--gpus device=<card>".into() } else { "no GPU".into() });
+                f.extend(["-v <bin>:ro".into(), "-v <model>:ro".into()]);
+                f
+            }
+            None => env_flags(self.hide_gpu),
+        };
         f.extend(["run".into(), "--raw".into(), "--trace".into()]);
         if self.caps.prompt_file {
             f.push("--prompt-file <prompt>".into());
@@ -215,23 +267,47 @@ impl Runtime for Lemur {
                 return Ok(Outcome { output: String::new(), status: "failed", exit_code: None, error: Some(e), timings: None, runtime_prompt_tokens: None, experts: None })
             }
         };
-        if self.caps.prompt_file {
-            std::fs::write(&prompt_file, req.prompt)?;
-        }
-        let out = Command::new(&self.bin)
-            .args(["run", "--model"])
-            .arg(&self.model)
-            .arg("--raw")
-            .args(&input)
-            .args(lemur_gen_args(req))
-            .args(&self.placement)
-            .args(&self.extra)
-            .args(["--trace", "--trace-out"])
-            .arg(&trace)
-            .envs(child_env(self.hide_gpu))
-            .stdin(Stdio::null())
-            .output()
-            .with_context(|| format!("spawning {}", self.bin.display()))?;
+        let out = if let Some(sb) = &self.sandbox {
+            // The same arguments, against the container's paths; the trace is copied out after.
+            let in_dir = self.scratch.join(format!("lemur-in-{}", std::process::id()));
+            std::fs::create_dir_all(&in_dir)?;
+            let input = lemur_input_args(self.caps, req.prompt, Path::new("/in/prompt.txt"), self.ctx).map_err(|e| anyhow!(e))?;
+            if self.caps.prompt_file {
+                std::fs::write(in_dir.join("prompt.txt"), req.prompt)?;
+            }
+            let model_inside = format!("/model/{}", self.model.file_name().unwrap_or_default().to_string_lossy());
+            let mut args: Vec<String> = vec!["run".into(), "--model".into(), model_inside, "--raw".into()];
+            args.extend(input);
+            args.extend(lemur_gen_args(req));
+            args.extend(self.placement.iter().cloned());
+            args.extend(self.extra.iter().cloned());
+            args.extend(["--trace".into(), "--trace-out".into(), IN_TRACE.into()]);
+            let docker = |a: &[&str]| Command::new("docker").args(a).stdin(Stdio::null()).output();
+            let _ = docker(&["rm", "-f", &sb.name]);
+            let out = Command::new("docker").args(sandbox_docker_args(sb, &self.bin, &self.model, &in_dir, &args)).stdin(Stdio::null()).output().context("docker run (lemur)")?;
+            let _ = docker(&["cp", &format!("{}:{IN_TRACE}", sb.name), &trace.to_string_lossy()]);
+            let _ = docker(&["rm", "-f", &sb.name]);
+            let _ = std::fs::remove_dir_all(&in_dir);
+            out
+        } else {
+            if self.caps.prompt_file {
+                std::fs::write(&prompt_file, req.prompt)?;
+            }
+            Command::new(&self.bin)
+                .args(["run", "--model"])
+                .arg(&self.model)
+                .arg("--raw")
+                .args(&input)
+                .args(lemur_gen_args(req))
+                .args(&self.placement)
+                .args(&self.extra)
+                .args(["--trace", "--trace-out"])
+                .arg(&trace)
+                .envs(child_env(self.hide_gpu))
+                .stdin(Stdio::null())
+                .output()
+                .with_context(|| format!("spawning {}", self.bin.display()))?
+        };
         let mut output = String::from_utf8_lossy(&out.stdout).into_owned();
         // lemur ends its answer with one newline of its own.
         if output.ends_with('\n') {
@@ -388,8 +464,47 @@ pub fn model_name(model: &Path) -> anyhow::Result<String> {
 mod tests {
     use super::*;
 
+    fn sandbox(card: Option<u32>) -> Sandbox {
+        Sandbox { image: "debian@sha256:ab".into(), libs: vec!["/h/lemur-cuda".into()], card, name: "bp-lemur-1".into() }
+    }
+
+    #[test]
+    fn a_sandboxed_lemur_has_no_network_and_only_read_only_mounts() {
+        let a = sandbox_docker_args(&sandbox(Some(1)), Path::new("/h/target/lemur"), Path::new("/w/Qwen3-0.6B-Q8_0.gguf"), Path::new("/s/in"), &["run".into()]);
+        assert!(a.iter().any(|x| x == "--network=none"), "{a:?}");
+        for bad in ["-p", "--publish", "-P", "--network=host", "--privileged"] {
+            assert!(!a.iter().any(|x| x == bad), "{bad} in {a:?}");
+        }
+        let mounts: Vec<&String> = a.iter().enumerate().filter(|(i, _)| *i > 0 && a[i - 1] == "-v").map(|(_, m)| m).collect();
+        assert_eq!(mounts.len(), 4, "{a:?}");
+        assert!(mounts.iter().all(|m| m.ends_with(":ro")), "{mounts:?}");
+        assert!(mounts.contains(&&"/w/Qwen3-0.6B-Q8_0.gguf:/model/Qwen3-0.6B-Q8_0.gguf:ro".to_string()), "{mounts:?}");
+        assert_eq!(a.windows(2).find(|w| w[0] == "--gpus").map(|w| w[1].as_str()), Some("device=1"));
+        // lemur's own arguments follow the image.
+        assert_eq!(&a[a.len() - 2..], ["debian@sha256:ab", "run"]);
+    }
+
+    #[test]
+    fn a_cpu_sandbox_gets_no_gpu_at_all() {
+        let a = sandbox_docker_args(&sandbox(None), Path::new("/b"), Path::new("/m.gguf"), Path::new("/i"), &[]);
+        assert!(!a.iter().any(|x| x == "--gpus"), "{a:?}");
+    }
+
+    #[test]
+    fn a_sandboxed_lemur_records_the_sandbox_and_no_host_path() {
+        let mut l = lemur(false);
+        l.bin = "/home/someone/lemur".into();
+        l.model = "/w/secret/m.gguf".into();
+        l.sandbox = Some(sandbox(Some(0)));
+        let f = l.flags().join(" ");
+        assert!(f.contains("--network=none"), "{f}");
+        for p in ["/home/", "/w/", "secret", "lemur-cuda"] {
+            assert!(!f.contains(p), "{p} in {f}");
+        }
+    }
+
     fn lemur(hide_gpu: bool) -> Lemur {
-        Lemur { bin: "l".into(), model: "m".into(), placement: vec![], extra: vec![], scratch: "s".into(), hide_gpu, ctx: 4096, caps: LemurCaps::default() }
+        Lemur { bin: "l".into(), model: "m".into(), placement: vec![], extra: vec![], scratch: "s".into(), hide_gpu, ctx: 4096, caps: LemurCaps::default(), sandbox: None }
     }
 
     fn llama(hide_gpu: bool) -> LlamaServer {

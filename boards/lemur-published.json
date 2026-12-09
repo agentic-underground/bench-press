@@ -1,11 +1,24 @@
 {
-  "title": "WHO IS FASTER · lemur against llama.cpp and Ollama",
+  "title": "WHO IS FASTER · lemur against the runtimes it could race",
   "subtitle": "Every published race, faster runtime named per row. Bars are scaled within each row. Losses are shown like wins.",
-  "footnote": "Every number is a median from lemur's docs/bench.md, where each run, version and flag is listed.",
+  "footnote": "Every number is a median from lemur's docs/bench.md, with each run, version and flag. vLLM ran W8A8 INT8, OpenVINO an INT8 IR.",
+  "not_raced_because": {
+    "sglang": "no disk",
+    "exllamav3": "no disk",
+    "mistral.rs": "not timed: its stream reports no token counts"
+  },
   "groups": [
     {
       "heading": "GENERATING THE ANSWER · decode tok/s, higher is better",
       "rows": [
+        { "race": "Qwen3-0.6B · after a 264-token prompt", "on": "one RTX 3090 · lemur ffd9621 · vLLM W8A8 INT8",
+          "values": [["lemur", "625.4"], ["llama.cpp", "447.4"], ["vllm", "391.4"]] },
+        { "race": "Qwen3-0.6B · after a 528-token prompt", "on": "one RTX 3090 · lemur ffd9621 · vLLM W8A8 INT8",
+          "values": [["lemur", "584.8"], ["llama.cpp", "427.1"], ["vllm", "386.6"]] },
+        { "race": "Qwen3-0.6B · CPU · after 264 tokens", "on": "the server · lemur ffd9621 · OpenVINO INT8 IR",
+          "values": [["lemur", "66.6"], ["llama.cpp", "63.0"], ["openvino", "70.1"]] },
+        { "race": "Qwen3-0.6B · CPU · after 528 tokens", "on": "the server · lemur ffd9621 · OpenVINO INT8 IR",
+          "values": [["lemur", "60.6"], ["llama.cpp", "56.4"], ["openvino", "66.4"]] },
         { "race": "Qwen3-0.6B · CPU only · 256 tokens", "on": "the desktop · lemur cc08633",
           "values": [["lemur", "82.2"], ["llama.cpp", "65.4"], ["ollama", "77.6"]] },
         { "race": "Qwen3-0.6B · CPU only · 2048 tokens", "on": "the desktop · lemur cc08633",
@@ -29,6 +42,14 @@
     {
       "heading": "READING THE PROMPT · prompt tok/s, higher is better",
       "rows": [
+        { "race": "Qwen3-0.6B · a 264-token prompt", "on": "one RTX 3090 · lemur ffd9621 · vLLM W8A8 INT8",
+          "values": [["lemur", "3546.3"], ["llama.cpp", "20125"], ["vllm", "32825"]] },
+        { "race": "Qwen3-0.6B · a 528-token prompt", "on": "one RTX 3090 · lemur ffd9621 · vLLM W8A8 INT8",
+          "values": [["lemur", "3246.2"], ["llama.cpp", "25369"], ["vllm", "51231"]] },
+        { "race": "Qwen3-0.6B · CPU · a 264-token prompt", "on": "the server · lemur ffd9621 · OpenVINO INT8 IR",
+          "values": [["lemur", "417.3"], ["llama.cpp", "672.6"], ["openvino", "1436.3"]] },
+        { "race": "Qwen3-0.6B · CPU · a 528-token prompt", "on": "the server · lemur ffd9621 · OpenVINO INT8 IR",
+          "values": [["lemur", "347.0"], ["llama.cpp", "568.9"], ["openvino", "1696.2"]] },
         { "race": "Qwen3-30B-A3B · a 240-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
           "values": [["lemur", "33.0"], ["llama.cpp", "153.5"]] },
         { "race": "Qwen3-30B-A3B · a 1008-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",

@@ -97,7 +97,23 @@ pub fn runtime_commit(from_git: String, version: &str) -> String {
 }
 
 pub fn version_of(bin: &Path) -> String {
-    Command::new(bin).arg("--version").output().ok()
+    version_from(Command::new(bin).arg("--version"))
+}
+
+/// A build that keeps its shared libraries beside it (llama.cpp's build/bin), asked with them.
+pub fn version_with_libs(bin: &Path) -> String {
+    let dir = bin.parent().unwrap_or(Path::new("."));
+    let mut ld = dir.display().to_string();
+    if let Ok(old) = std::env::var("LD_LIBRARY_PATH") {
+        if !old.is_empty() {
+            ld = format!("{ld}:{old}");
+        }
+    }
+    version_from(Command::new(bin).arg("--version").env("LD_LIBRARY_PATH", ld))
+}
+
+fn version_from(cmd: &mut Command) -> String {
+    cmd.output().ok()
         .map(|o| {
             let s = if o.stdout.is_empty() { o.stderr } else { o.stdout };
             String::from_utf8_lossy(&s).lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string()
@@ -130,6 +146,20 @@ pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_build_that_needs_its_own_libraries_is_asked_its_version_with_them() {
+        // A stand-in binary that, like llama-server, answers only when its directory is on the library path.
+        let dir = std::env::temp_dir().join(format!("bp-version-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("llama-server");
+        let script = format!("#!/bin/sh\ncase \":$LD_LIBRARY_PATH:\" in *:{}:*) echo 'version: 1 (build 1, commit aa16847)';; *) echo 'missing library' >&2; exit 127;; esac\n", dir.display());
+        std::fs::write(&bin, script).unwrap();
+        std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        assert_eq!(version_with_libs(&bin), "version: 1 (build 1, commit aa16847)");
+        assert_eq!(version_of(&bin), "missing library", "the control: without them it cannot answer");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_build_outside_a_checkout_is_named_by_the_commit_its_version_prints() {
