@@ -96,8 +96,11 @@ fn published(source: &str, v: &str) -> bool {
 /// The row's verdict in words: who is faster, and by how much against the runner-up.
 pub fn verdict(row: &Row) -> String {
     let mut v = row.parsed();
+    // Stable: runtimes that tie keep the row's own order.
     v.sort_by(|a, b| b.1.total_cmp(&a.1));
     match v.as_slice() {
+        // A lead that rounds to 1.00× is not a lead: the row says so instead of naming a winner.
+        [first, second, ..] if format!("{:.2}", first.1 / second.1) == "1.00" => format!("{} and {} tie", FIELD[first.0].1, FIELD[second.0].1),
         [first, second, ..] => format!("{} {:.2}× {}", FIELD[first.0].1, first.1 / second.1, FIELD[second.0].1),
         _ => String::new(),
     }
@@ -216,6 +219,18 @@ mod tests {
         assert_eq!(verdict(&row("cpu", &[("lemur", "82.2"), ("llama.cpp", "65.4"), ("ollama", "77.6")])), "lemur 1.06× Ollama");
         let s = svg(&board(vec![row("3840", &[("lemur", "25.8"), ("llama.cpp", "29.1")])]));
         assert!(s.contains("llama.cpp 1.13× lemur"), "the verdict is drawn");
+    }
+
+    #[test]
+    fn a_tie_is_called_a_tie_whatever_the_order() {
+        assert_eq!(verdict(&row("3840", &[("lemur", "29.4"), ("llama.cpp", "29.4")])), "lemur and llama.cpp tie");
+        assert_eq!(verdict(&row("3840", &[("llama.cpp", "29.4"), ("lemur", "29.4")])), "llama.cpp and lemur tie");
+        // A lead that rounds to 1.00× is no lead to name.
+        assert_eq!(verdict(&row("x", &[("lemur", "1000.4"), ("llama.cpp", "1000.0")])), "lemur and llama.cpp tie");
+        // The third runtime is behind both: the tie is between the leaders.
+        assert_eq!(verdict(&row("x", &[("ollama", "20.0"), ("lemur", "29.4"), ("llama.cpp", "29.4")])), "lemur and llama.cpp tie");
+        // The smallest lead that survives rounding is named.
+        assert_eq!(verdict(&row("x", &[("lemur", "29.7"), ("llama.cpp", "29.4")])), "lemur 1.01× llama.cpp");
     }
 
     #[test]

@@ -54,3 +54,15 @@ job is to probe that, and the answer is recorded here.
    | `full` | the whole set | milestone comparisons, overnight | **on demand only**: the machines are left alone for it and the user asks for it |
 6. Same prompt bytes for every runtime (the harness applies Qwen3's chat template), greedy decoding,
    and the same token budget. A CPU run hides every GPU (`CUDA_VISIBLE_DEVICES=` and no `--gpus`).
+
+## How each runtime is driven
+
+- **vLLM** (`--runtime vllm --bin vllm/vllm-openai@sha256:… --where gpu --card N`): `docker run
+  --network=none --gpus device=N`, with the weights, the tokenizer and the client script mounted
+  read-only, and `vllm serve` on the container's loopback with one sequence, no prefix cache and
+  vLLM's own generation defaults. The timing client (`src/vllm_client.py`, embedded in bench-press)
+  runs in the container by `docker exec`, so its clock does not include `docker exec`. The rates are vLLM's own
+  account, as llama-server's are: the change across the request in `/metrics`' prefill and decode
+  time and token counters. A change of anything but one request refuses the timing. The record
+  names the image by digest and its vLLM version. It carries no VRAM, because the container's processes are not
+  bench-press's, and vLLM reserves `--gpu-memory-utilization` of the card up front.

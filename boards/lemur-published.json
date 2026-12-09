@@ -20,8 +20,8 @@
           "values": [["lemur", "39.1"], ["llama.cpp", "29.8"]] },
         { "race": "Qwen3-30B-A3B · after a 1008-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
           "values": [["lemur", "33.6"], ["llama.cpp", "29.6"]] },
-        { "race": "Qwen3-30B-A3B · after a 3840-token prompt", "on": "one RTX 3090 (24 GB) · lemur dc628a7",
-          "values": [["lemur", "25.8"], ["llama.cpp", "29.1"]] },
+        { "race": "Qwen3-30B-A3B · after a 3840-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
+          "values": [["lemur", "29.4"], ["llama.cpp", "29.4"]] },
         { "race": "Qwen3-30B-A3B · after a 16128-token prompt", "on": "one RTX 3090 (24 GB) · lemur dc628a7",
           "values": [["lemur", "21.1"], ["llama.cpp", "27.8"]] }
       ]
@@ -32,7 +32,9 @@
         { "race": "Qwen3-30B-A3B · a 240-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
           "values": [["lemur", "33.0"], ["llama.cpp", "153.5"]] },
         { "race": "Qwen3-30B-A3B · a 1008-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
-          "values": [["lemur", "53.7"], ["llama.cpp", "339.6"]] }
+          "values": [["lemur", "53.7"], ["llama.cpp", "339.6"]] },
+        { "race": "Qwen3-30B-A3B · a 3840-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
+          "values": [["lemur", "63.0"], ["llama.cpp", "477.1"]] }
       ]
     }
   ]

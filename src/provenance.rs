@@ -35,6 +35,32 @@ pub fn file_sha256(path: &Path, cache_dir: &Path) -> anyhow::Result<String> {
     Ok(digest)
 }
 
+/// A model's sha256: the file's own, or for a model directory (safetensors, compressed-tensors) the
+/// sha256 of its manifest — one "relative/path  sha256" line per file, sorted by path — so two
+/// directories match exactly when every file in them matches.
+pub fn model_sha256(path: &Path, cache_dir: &Path) -> anyhow::Result<String> {
+    if !path.is_dir() {
+        return file_sha256(path, cache_dir);
+    }
+    let mut files = Vec::new();
+    let mut stack = vec![path.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d)? {
+            let p = e?.path();
+            if p.is_dir() { stack.push(p) } else { files.push(p) }
+        }
+    }
+    let mut lines: Vec<String> = files
+        .iter()
+        .map(|f| Ok(format!("{}  {}\n", f.strip_prefix(path)?.to_string_lossy(), file_sha256(f, cache_dir)?)))
+        .collect::<anyhow::Result<_>>()?;
+    if lines.is_empty() {
+        anyhow::bail!("{} holds no files", path.display());
+    }
+    lines.sort();
+    Ok(sha256_hex(lines.concat().as_bytes()))
+}
+
 /// The commit of the git checkout holding `path`, with "-dirty" when tracked files are modified.
 /// "unknown" outside a checkout.
 pub fn git_commit(path: &Path) -> String {
@@ -114,6 +140,29 @@ mod tests {
         // A version line without a commit leaves it unknown.
         assert_eq!(runtime_commit("unknown".into(), "lemur 0.1.0"), "unknown");
         assert_eq!(runtime_commit("unknown".into(), ""), "unknown");
+    }
+
+    #[test]
+    fn a_model_directory_is_named_by_every_file_in_it() {
+        let root = std::env::temp_dir().join(format!("bp-dirsha-{}", std::process::id()));
+        let (m, cache) = (root.join("model"), root.join("cache"));
+        std::fs::create_dir_all(m.join("sub")).unwrap();
+        std::fs::write(m.join("config.json"), "{}").unwrap();
+        std::fs::write(m.join("sub/w.safetensors"), "weights").unwrap();
+        let first = model_sha256(&m, &cache).unwrap();
+        // The manifest it hashes, written out by hand: the oracle is not the code under test.
+        let manifest = format!("config.json  {}\nsub/w.safetensors  {}\n", sha256_hex(b"{}"), sha256_hex(b"weights"));
+        assert_eq!(first, sha256_hex(manifest.as_bytes()));
+        // A file renamed with the same bytes is a different model, and so is a changed byte.
+        std::fs::rename(m.join("sub/w.safetensors"), m.join("sub/v.safetensors")).unwrap();
+        assert_ne!(model_sha256(&m, &cache).unwrap(), first);
+        std::fs::write(m.join("sub/v.safetensors"), "weightz").unwrap();
+        std::fs::rename(m.join("sub/v.safetensors"), m.join("sub/w.safetensors")).unwrap();
+        let _ = std::fs::remove_file(cache.join("sha256-cache.json"));
+        assert_ne!(model_sha256(&m, &cache).unwrap(), first);
+        // A file is still its own sha256.
+        assert_eq!(model_sha256(&m.join("config.json"), &cache).unwrap(), sha256_hex(b"{}"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

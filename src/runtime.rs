@@ -89,6 +89,11 @@ pub trait Runtime {
     /// Flags as recorded: prompt and paths elided.
     fn flags(&self) -> Vec<String>;
     fn run(&mut self, req: &Request, prompt_tokens: usize) -> anyhow::Result<Outcome>;
+    /// Whether the runtime's GPU processes descend from bench-press, so the VRAM sampler can tell
+    /// them from everyone else's. A container's do not: its record carries no VRAM, not a zero.
+    fn vram_is_sampled(&self) -> bool {
+        true
+    }
 }
 
 pub struct Lemur {
@@ -371,10 +376,10 @@ impl Runtime for LlamaServer {
     }
 }
 
-/// `model` must exist and be a file; returns its file name for records.
+/// `model` must be a file, or a model directory; returns its name for records.
 pub fn model_name(model: &Path) -> anyhow::Result<String> {
-    if !model.is_file() {
-        bail!("no model file at {}", model.display());
+    if !model.is_file() && !model.is_dir() {
+        bail!("no model file or directory at {}", model.display());
     }
     Ok(model.file_name().unwrap_or_default().to_string_lossy().into_owned())
 }

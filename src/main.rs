@@ -111,6 +111,8 @@ fn chart(a: &ChartArgs) -> anyhow::Result<ExitCode> {
 enum Rt {
     Lemur,
     LlamaServer,
+    /// vLLM in a `--network=none` container; --bin is its image, pinned by digest.
+    Vllm,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq)]
@@ -123,9 +125,16 @@ enum Where {
 struct Common {
     #[arg(long, value_enum)]
     runtime: Rt,
-    /// The runtime's binary: target/release/lemur, or llama.cpp's build/bin/llama-server.
+    /// The runtime's binary: target/release/lemur, or llama.cpp's build/bin/llama-server. For a
+    /// container runtime (vllm), its image pinned by digest: vllm/vllm-openai@sha256:…
     #[arg(long)]
     bin: PathBuf,
+    /// A container runtime's GPU, by host index.
+    #[arg(long, default_value_t = 0)]
+    card: u32,
+    /// The tokenizer directory a container runtime serves a GGUF with.
+    #[arg(long)]
+    tokenizer: Option<PathBuf>,
     #[arg(long)]
     model: PathBuf,
     /// cpu, 3060 or 3090 — a class, never a hostname.
@@ -324,8 +333,15 @@ struct Ctx {
 
 fn setup(c: &Common, data: &Path) -> anyhow::Result<Ctx> {
     let model_file = runtime::model_name(&c.model)?;
-    if !c.bin.is_file() {
+    let container = matches!(c.runtime, Rt::Vllm);
+    if !container && !c.bin.is_file() {
         bail!("no runtime binary at {}", c.bin.display());
+    }
+    if container && c.r#where == Where::Cpu {
+        bail!("vllm runs here on a GPU only: pass --where gpu --card N");
+    }
+    if c.tokenizer.as_ref().is_some_and(|t| !t.is_dir()) {
+        bail!("no tokenizer directory at {}", c.tokenizer.as_ref().unwrap().display());
     }
     let extra: Vec<String> = c.extra.as_deref().unwrap_or("").split_whitespace().map(String::from).collect();
     let rt: Box<dyn Runtime> = match c.runtime {
@@ -338,17 +354,29 @@ fn setup(c: &Common, data: &Path) -> anyhow::Result<Ctx> {
             let log = data.join("runs/logs").join(format!("llama-server-{}.log", std::process::id()));
             Box::new(runtime::LlamaServer::new(c.bin.clone(), c.model.clone(), placement, extra, c.len, c.port, log, c.r#where == Where::Cpu))
         }
+        Rt::Vllm => {
+            let name = format!("bench-press-vllm-{}", std::process::id());
+            let log = data.join("runs/logs").join(format!("{name}.log"));
+            let scratch = std::env::temp_dir().join("bench-press");
+            Box::new(bench_press::vllm::Vllm::new(c.bin.to_string_lossy().into_owned(), c.model.clone(), c.tokenizer.clone(), c.card, c.len, extra, name, log, scratch))
+        }
+    };
+    let (runtime_version, runtime_commit) = if container {
+        let (digest, version) = bench_press::vllm::image_identity(&c.bin.to_string_lossy())?;
+        (version, digest)
+    } else {
+        let v = provenance::version_of(&c.bin);
+        (v.clone(), provenance::runtime_commit(provenance::git_commit(&c.bin), &v))
     };
     eprintln!("bench-press: hashing {model_file} (cached after the first time)…");
-    let runtime_version = provenance::version_of(&c.bin);
     let base = Record {
         schema: record::SCHEMA,
         started_utc: String::new(),
         runtime: rt.name().into(),
-        runtime_commit: provenance::runtime_commit(provenance::git_commit(&c.bin), &runtime_version),
+        runtime_commit,
         runtime_version,
         model_file,
-        model_sha256: provenance::file_sha256(&c.model, data)?,
+        model_sha256: provenance::model_sha256(&c.model, data)?,
         machine_class: c.machine_class.clone(),
         placement: if c.r#where == Where::Gpu { "gpu".into() } else { "cpu".into() },
         ctx: c.len,
@@ -380,7 +408,7 @@ fn setup(c: &Common, data: &Path) -> anyhow::Result<Ctx> {
 
 fn run_task(ctx: &mut Ctx, t: &Task, warmup: bool) -> anyhow::Result<Record> {
     let started = provenance::utc_now();
-    let sampler = (ctx.base.placement == "gpu").then(bench_press::vram::Sampler::start);
+    let sampler = (ctx.base.placement == "gpu" && ctx.rt.vram_is_sampled()).then(bench_press::vram::Sampler::start);
     let o = ctx.rt.run(&runtime::Request { prompt: &t.prompt, max_tokens: t.max_tokens, ignore_eos: ctx.base.ignore_eos }, t.prompt_tokens);
     let vram = sampler.and_then(|s| s.stop());
     let o = o?;
