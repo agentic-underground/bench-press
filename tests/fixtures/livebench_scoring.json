@@ -1,0 +1,306 @@
+{
+ "source": "LiveBench v1/livebench/process_results (upstream Python scorers)",
+ "cases": [
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "<solution>1, filmmaking, police-officer, journalist</solution>",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "Thinking...\n<solution>1, filmmaking, police officer, journalist</solution>",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "<solution>2, filmmaking, police-officer, journalist</solution>",
+   "score": 0.375
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "<solution>1, collecting, journalist, police-officer</solution>",
+   "score": 0.125
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "<solution>1, filmmaking</solution>",
+   "score": 0.25
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "<solution>9, x, y, z</solution> then <solution>1, filmmaking, police-officer, journalist</solution>",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "The answer is \\boxed{1, \\text{filmmaking}, police-officer, journalist}",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "so finally:\n1, filmmaking, police-officer, journalist",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "so finally:\n1, filmmaking, police-officer",
+   "score": 0.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "no answer here at all",
+   "score": 0.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "<solution>position 1, filmmaking, police-officer, journalist</solution>",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "<solution>one, filmmaking, police-officer, journalist</solution>",
+   "score": 0.375
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-11-25",
+   "ground_truth": "1, filmmaking, police-officer, journalist",
+   "answer": "<solution>\n1, filmmaking, police-officer, journalist\n</solution>",
+   "score": 0.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-07-26",
+   "ground_truth": "filmmaking",
+   "answer": "***filmmaking***",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-07-26",
+   "ground_truth": "filmmaking",
+   "answer": "the answer is filmmaking",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-07-26",
+   "ground_truth": "filmmaking",
+   "answer": "***collecting***",
+   "score": 0.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-07-26",
+   "ground_truth": "filmmaking",
+   "answer": "**filmmaking**",
+   "score": 1.0
+  },
+  {
+   "task": "zebra_puzzle",
+   "release_date": "2024-07-26",
+   "ground_truth": "filmmaking",
+   "answer": "it is 1",
+   "score": 0.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "3",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "The answer is **3**.",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "**three**",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "**4** wait **3**",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "**3** then **a** **b** **c**",
+   "score": 0.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "triangle",
+   "answer": "**equilateral triangle**",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "triangle",
+   "answer": "**circle square triangle**",
+   "score": 0.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "tetrahedra",
+   "answer": "**two tetrahedra**",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "\\boxed{3}",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "\\boxed{\\textbf{3}}",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "nothing",
+   "score": 0.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "sphere",
+   "answer": "**Sphere**",
+   "score": 1.0
+  },
+  {
+   "task": "spatial",
+   "release_date": "2024-11-25",
+   "ground_truth": "3",
+   "answer": "\\boxed 3$ done",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "<solution>yes, no, yes</solution>",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "<solution>**yes, no, yes**</solution>",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "**yes**, **no**, **yes**",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "**Yes**, **No**, **Yes**.",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "**no** ... final: **yes**, **no**, **yes**",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "\\boxed{yes, no, yes}",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "I think it is yes, no, yes overall",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "yes, no, no and later yes, no, yes",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "<solution>no, no, yes</solution>",
+   "score": 0.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "unknown, no, yes",
+   "answer": "**unknown, no, yes**",
+   "score": 1.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "nothing useful",
+   "score": 0.0
+  },
+  {
+   "task": "web_of_lies_v2",
+   "release_date": "2024-11-25",
+   "ground_truth": "yes, no, yes",
+   "answer": "<solution>Yes, No, Yes</solution>",
+   "score": 0.0
+  }
+ ]
+}

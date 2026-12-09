@@ -1,0 +1,39 @@
+{
+  "title": "WHO IS FASTER · lemur against llama.cpp and Ollama",
+  "subtitle": "Every published race, faster runtime named per row. Bars are scaled within each row. Losses are shown like wins.",
+  "footnote": "Every number is a median from lemur's docs/bench.md, where each run, version and flag is listed.",
+  "groups": [
+    {
+      "heading": "GENERATING THE ANSWER · decode tok/s, higher is better",
+      "rows": [
+        { "race": "Qwen3-0.6B · CPU only · 256 tokens", "on": "the desktop · lemur cc08633",
+          "values": [["lemur", "82.2"], ["llama.cpp", "65.4"], ["ollama", "77.6"]] },
+        { "race": "Qwen3-0.6B · CPU only · 2048 tokens", "on": "the desktop · lemur cc08633",
+          "values": [["lemur", "60.9"], ["llama.cpp", "48.1"]] },
+        { "race": "Qwen3-0.6B · all layers on the GPU", "on": "the desktop's 12 GB card · lemur 3e9d9f6",
+          "values": [["lemur", "372.2"], ["llama.cpp", "291.7"], ["ollama", "265.6"]] },
+        { "race": "Qwen3-30B-A3B · bigger than the card", "on": "the desktop's 12 GB card · lemur 3e9d9f6",
+          "values": [["lemur", "50.9"], ["llama.cpp", "26.7"]] },
+        { "race": "Qwen3-30B-A3B · short prompt", "on": "one RTX 3090 (24 GB) · lemur c32f267",
+          "values": [["lemur", "67.2"], ["llama.cpp", "55.4"]] },
+        { "race": "Qwen3-30B-A3B · after a 240-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
+          "values": [["lemur", "39.1"], ["llama.cpp", "29.8"]] },
+        { "race": "Qwen3-30B-A3B · after a 1008-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
+          "values": [["lemur", "33.6"], ["llama.cpp", "29.6"]] },
+        { "race": "Qwen3-30B-A3B · after a 3840-token prompt", "on": "one RTX 3090 (24 GB) · lemur dc628a7",
+          "values": [["lemur", "25.8"], ["llama.cpp", "29.1"]] },
+        { "race": "Qwen3-30B-A3B · after a 16128-token prompt", "on": "one RTX 3090 (24 GB) · lemur dc628a7",
+          "values": [["lemur", "21.1"], ["llama.cpp", "27.8"]] }
+      ]
+    },
+    {
+      "heading": "READING THE PROMPT · prompt tok/s, higher is better",
+      "rows": [
+        { "race": "Qwen3-30B-A3B · a 240-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
+          "values": [["lemur", "33.0"], ["llama.cpp", "153.5"]] },
+        { "race": "Qwen3-30B-A3B · a 1008-token prompt", "on": "one RTX 3090 (24 GB) · lemur ffd9621",
+          "values": [["lemur", "53.7"], ["llama.cpp", "339.6"]] }
+      ]
+    }
+  ]
+}
